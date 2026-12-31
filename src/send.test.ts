@@ -8,9 +8,22 @@ vi.mock("openclaw/plugin-sdk/outbound-media", () => ({
   })),
 }));
 
-import { clearActivePhotonClient, setActivePhotonClient, type PhotonClient } from "./client.js";
-import { preparePhotonText, sendMessagePhoton } from "./send.js";
+import {
+  clearActivePhotonClient,
+  setActivePhotonClient,
+  type PhotonClient,
+} from "./client.js";
+import {
+  preparePhotonText,
+  sendMessagePhoton,
+  sendPhotonPayload,
+  withPhotonClient,
+} from "./send.js";
 import type { CoreConfig } from "./types.js";
+
+vi.stubGlobal("fetch", async () => {
+  throw new Error("Unexpected HTTP request in send unit tests");
+});
 
 const cfg = {
   channels: {
@@ -22,24 +35,45 @@ const cfg = {
 } as CoreConfig;
 
 function installFakeClient() {
-  const sendText = vi.fn(async () => ({ messageId: "m-1", spaceId: "space-1" }));
-  const sendFile = vi.fn(async () => ({ messageId: "m-2", spaceId: "space-1" }));
-  const fake = { sendText, sendFile } as unknown as PhotonClient;
+  const sendText = vi.fn(async () => ({
+    messageId: "m-1",
+    spaceId: "space-1",
+  }));
+  const sendFile = vi.fn(async () => ({
+    messageId: "m-2",
+    spaceId: "space-1",
+  }));
+  const sendContent = vi.fn(async () => ({
+    messageId: "m-native",
+    spaceId: "space-1",
+  }));
+  const fake = {
+    projectId: "pho_prj_test",
+    options: { apiKey: "pho_sk_test" },
+    sendText,
+    sendFile,
+    sendContent,
+  } as unknown as PhotonClient;
   setActivePhotonClient("default", fake);
-  return { fake, sendText, sendFile };
+  return { fake, sendText, sendFile, sendContent };
 }
 
 describe("sendMessagePhoton", () => {
   it("sends text through the active client", async () => {
     const { fake, sendText } = installFakeClient();
-    const result = await sendMessagePhoton("photon:+15551234567", "hello", { cfg });
+    const result = await sendMessagePhoton("photon:+15551234567", "hello", {
+      cfg,
+    });
 
     expect(sendText).toHaveBeenCalledWith("+15551234567", "hello");
     expect(result.messageId).toBe("m-1");
     expect(result.conversationId).toBe("space-1");
     expect(result.target).toEqual({ kind: "chat", id: "+15551234567" });
     expect(result.receipt.platformMessageIds).toEqual(["m-1"]);
-    expect(result.receipt.parts[0]).toMatchObject({ platformMessageId: "m-1", kind: "text" });
+    expect(result.receipt.parts[0]).toMatchObject({
+      platformMessageId: "m-1",
+      kind: "text",
+    });
     clearActivePhotonClient("default", fake);
   });
 
@@ -63,33 +97,141 @@ describe("sendMessagePhoton", () => {
       fileName: "cat.png",
     });
     expect(sendText).toHaveBeenCalledWith("+15551234567", "caption");
-    expect(sendFile.mock.invocationCallOrder[0]).toBeLessThan(sendText.mock.invocationCallOrder[0]);
+    expect(sendFile.mock.invocationCallOrder[0]).toBeLessThan(
+      sendText.mock.invocationCallOrder[0],
+    );
     expect(result.messageId).toBe("m-2");
     clearActivePhotonClient("default", fake);
   });
 
   it("rejects unconfigured accounts", async () => {
     await expect(
-      sendMessagePhoton("+15551234567", "hello", { cfg: { channels: {} } as CoreConfig }),
+      sendMessagePhoton("+15551234567", "hello", {
+        cfg: { channels: {} } as CoreConfig,
+      }),
     ).rejects.toThrow(/not configured/);
   });
 
   it("rejects targets that are not a phone or email", async () => {
     const { fake } = installFakeClient();
-    await expect(sendMessagePhoton("pho_spc_123", "hello", { cfg })).rejects.toThrow(/Invalid Photon target/);
+    await expect(
+      sendMessagePhoton("pho_spc_123", "hello", { cfg }),
+    ).rejects.toThrow(/Invalid Photon target/);
     clearActivePhotonClient("default", fake);
   });
 
   it("rejects empty payloads", async () => {
     const { fake } = installFakeClient();
-    await expect(sendMessagePhoton("+15551234567", "   ", { cfg })).rejects.toThrow(/text or media/);
+    await expect(
+      sendMessagePhoton("+15551234567", "   ", { cfg }),
+    ).rejects.toThrow(/text or media/);
     clearActivePhotonClient("default", fake);
   });
 });
 
 describe("preparePhotonText", () => {
   it("flattens Markdown to plain text", () => {
-    const out = preparePhotonText("**Paris** is the _capital_ of `France`.", cfg, "default");
+    const out = preparePhotonText(
+      "**Paris** is the _capital_ of `France`.",
+      cfg,
+      "default",
+    );
     expect(out).toBe("Paris is the capital of France.");
+  });
+});
+
+describe("durable Photon payloads", () => {
+  it("sends validated native content without the generic fallback bubble", async () => {
+    const { fake, sendContent, sendText } = installFakeClient();
+    try {
+      const sent = await sendPhotonPayload({
+        cfg,
+        to: "space:pho_spc_test",
+        text: "Fallback",
+        payload: {
+          text: "Fallback",
+          channelData: {
+            photon: {
+              content: { type: "text", format: "xml", text: "<b>Native</b>" },
+            },
+          },
+        },
+        deliveryQueueId: "queue-1",
+        deliveryPartIndex: 2,
+      });
+      expect(sendContent).toHaveBeenCalledWith(
+        "space:pho_spc_test",
+        { type: "text", format: "xml", text: "<b>Native</b>" },
+        expect.objectContaining({
+          idempotencyKey: "openclaw-durable:queue-1:2",
+        }),
+      );
+      expect(sendText).not.toHaveBeenCalled();
+      expect(sent.receipt.platformMessageIds).toEqual(["m-native"]);
+    } finally {
+      clearActivePhotonClient("default", fake);
+    }
+  });
+
+  it("preserves every ordinary media URL and reports its result", async () => {
+    const { fake, sendFile } = installFakeClient();
+    const onDeliveryResult = vi.fn();
+    try {
+      await sendPhotonPayload({
+        cfg,
+        to: "+15551234567",
+        text: "",
+        payload: {
+          mediaUrls: [
+            "https://example.test/a.png",
+            "https://example.test/b.png",
+          ],
+        },
+        onDeliveryResult,
+      });
+      expect(sendFile).toHaveBeenCalledTimes(2);
+      expect(onDeliveryResult).toHaveBeenCalledTimes(2);
+    } finally {
+      clearActivePhotonClient("default", fake);
+    }
+  });
+
+  it("rejects invalid persisted native content before sending", async () => {
+    const { fake, sendContent } = installFakeClient();
+    try {
+      await expect(
+        sendPhotonPayload({
+          cfg,
+          to: "+15551234567",
+          text: "",
+          payload: {
+            channelData: { photon: { content: { type: "invalid" } } },
+          },
+        }),
+      ).rejects.toThrow();
+      expect(sendContent).not.toHaveBeenCalled();
+    } finally {
+      clearActivePhotonClient("default", fake);
+    }
+  });
+});
+
+describe("Photon active client identity", () => {
+  it("does not reuse another project's active client", async () => {
+    const { fake } = installFakeClient();
+    try {
+      const actual = await withPhotonClient(
+        {
+          accountId: "default",
+          projectId: "pho_prj_other",
+          apiKey: "pho_sk_other",
+        },
+        async (client) => client,
+      );
+      expect(actual).not.toBe(fake);
+      expect(actual.projectId).toBe("pho_prj_other");
+    } finally {
+      clearActivePhotonClient("default", fake);
+    }
   });
 });
