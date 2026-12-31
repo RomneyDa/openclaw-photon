@@ -11,7 +11,7 @@ async function listPeers(params) {
         do {
             const page = await client.api.photon.projects.listUsers({
                 path: { projectId: account.projectId },
-                query: { platform: "imessage", pageSize: 200, pageToken },
+                query: { platform: "imessage", pageSize: 100, pageToken },
             });
             for (const user of page.items)
                 if (user.platform === "imessage" &&

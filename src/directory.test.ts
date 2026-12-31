@@ -43,6 +43,7 @@ describe("Photon directory", () => {
       },
     ]);
     expect(mocks.listUsers).toHaveBeenCalledTimes(2);
+    expect(mocks.listUsers.mock.calls[0][0].query.pageSize).toBe(100);
   });
   it("does not loop forever on a repeated provider page token", async () => {
     mocks.listUsers.mockResolvedValue({ items: [], nextPageToken: "same" });
