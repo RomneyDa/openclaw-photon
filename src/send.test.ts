@@ -44,7 +44,7 @@ function installFakeClient() {
     messageId: "m-2",
     spaceId: "space-1",
   }));
-  const sendContent = vi.fn(async () => ({
+  const sendContent = vi.fn<PhotonClient["sendContent"]>(async () => ({
     messageId: "m-native",
     spaceId: "space-1",
   }));
@@ -142,6 +142,60 @@ describe("preparePhotonText", () => {
 });
 
 describe("durable Photon payloads", () => {
+  it.each([
+    { content: { type: "location.request" } },
+    {
+      content: {
+        type: "app",
+        url: "https://example.com/meetup",
+        layout: { title: "Meetup", subtitle: "Saturday" },
+      },
+    },
+    {
+      content: {
+        type: "app",
+        url: "https://example.com/meetup",
+        layout: { title: "Custom" },
+      },
+      imessage: {
+        app: {
+          bundleId: "com.example.Trails.MessagesExtension",
+          name: "Trails",
+          teamId: "ABCDE12345",
+        },
+      },
+    },
+  ])(
+    "keeps free native $content.type content on the durable path without fallback text",
+    async (native) => {
+      const { fake, sendContent, sendText } = installFakeClient();
+      try {
+        const payload = normalizePhotonPayloadBatch([
+          { text: "Fallback only", channelData: { photon: native } },
+        ])[0];
+        const ctx = {
+          cfg,
+          to: "space:pho_spc_test",
+          text: "Fallback only",
+          payload,
+          deliveryQueueId: "free-native",
+        };
+        await sendPhotonPayload(ctx);
+        await sendPhotonPayload(JSON.parse(JSON.stringify(ctx)));
+        expect(sendContent).toHaveBeenCalledTimes(2);
+        expect(sendContent.mock.calls[0][1]).toEqual(native.content);
+        expect(sendContent.mock.calls[0][2]?.idempotencyKey).toBeDefined();
+        expect(sendContent.mock.calls[0][2]).toMatchObject({
+          idempotencyKey: sendContent.mock.calls[1][2]?.idempotencyKey,
+          ...(native.imessage ? { imessage: native.imessage } : {}),
+        });
+        expect(sendText).not.toHaveBeenCalled();
+      } finally {
+        clearActivePhotonClient("default", fake);
+      }
+    },
+  );
+
   it("sends validated native content without the generic fallback bubble", async () => {
     const { fake, sendContent, sendText } = installFakeClient();
     try {

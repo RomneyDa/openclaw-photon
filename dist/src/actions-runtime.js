@@ -92,11 +92,18 @@ export async function handlePhotonAction(ctx) {
         const query = { actorId: conversation.agentUserId };
         const headers = { idempotencyKey: `openclaw-action:${randomUUID()}` };
         if (action === "channel-info" && info !== "space") {
-            if (info !== "focus")
+            if (info === "locations")
+                return jsonResult(await api.photon.projects.listSpaceLocations({
+                    path: { ...path, spaceId: conversation.spaceId },
+                    query,
+                }));
+            if (info !== "focus" && info !== "location")
                 throw new Error("Unknown Photon channel-info query");
             const peer = await api.peerInConversation(conversation, readStringParam(params, "photonUserId"));
             const args = { path: { ...path, userId: peer.id }, query };
-            return jsonResult(await api.photon.projects.getUserNotificationStatus(args));
+            return jsonResult(info === "location"
+                ? await api.photon.projects.getUserLocation(args)
+                : await api.photon.projects.getUserNotificationStatus(args));
         }
         if (action === "channel-edit" && operation !== "space") {
             if (operation === "mark-read") {

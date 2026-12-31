@@ -27,8 +27,8 @@ export const photonActions = {
             actions: [...ACTIONS],
             schema: {
                 properties: {
-                    photonInfo: Type.Optional(Type.Union(["space", "focus", "lines"].map((value) => Type.Literal(value)), {
-                        description: "channel-info query. Focus are scoped to a participant; lines lists project iMessage resources.",
+                    photonInfo: Type.Optional(Type.Union(["space", "focus", "location", "locations", "lines"].map((value) => Type.Literal(value)), {
+                        description: "channel-info query. Focus/location are scoped to a participant; lines lists project iMessage resources.",
                     })),
                     photonOperation: Type.Optional(Type.Union(["space", "notify", "mark-read"].map((value) => Type.Literal(value)), {
                         description: "Explicit owner/admin direct-chat operation. notify requests Notify Anyway for messageId; never use automatically for ordinary messages.",
@@ -43,7 +43,7 @@ export const photonActions = {
                         description: "Required for sendWithEffect: iMessage send effect, e.g. confetti, balloons, fireworks, slam, or invisibleInk.",
                     })),
                     photonContent: Type.Optional(Type.Record(Type.String(), Type.Unknown(), {
-                        description: "Photon SendContent object, validated against API 2026-07-01. For multipart attachments, image reactions, XML effects and other supported direct-message content. Use action=send and include nonempty message fallback text for OpenClaw payload validation; Photon sends only this native content.",
+                        description: "Photon SendContent object, validated against API 2026-07-01. For Mini App cards, location.request, multipart attachments, image reactions, XML effects and other supported direct-message content. Use action=send and include nonempty message fallback text for OpenClaw payload validation; Photon sends only this native content.",
                     })),
                     photonImessage: Type.Optional(Type.Record(Type.String(), Type.Unknown(), {
                         description: "Photon iMessage options (sendEffect or app extension).",

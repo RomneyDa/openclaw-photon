@@ -251,3 +251,25 @@ describe("Photon rich inbound messages", () => {
     expect(poll?.contentType).toBe("poll");
   });
 });
+
+describe("free iMessage app and location content", () => {
+  it("retains app layout text without treating it as instructions", () => {
+    const parsed = parsePhotonInbound(
+      received({
+        type: "app",
+        layout: { title: "Trail", subtitle: "Saturday", trailingTitle: "3 mi" },
+        fallbackText: "Meet there",
+        url: "https://example.com/trail",
+      }),
+    );
+    expect(parsed?.text).toContain(
+      "Trail Saturday 3 mi Meet there https://example.com/trail",
+    );
+    expect(parsed?.unsupported).toEqual([]);
+  });
+  it("describes a location request without claiming location access", () => {
+    expect(
+      parsePhotonInbound(received({ type: "location.request" }))?.text,
+    ).toContain("does not grant location access");
+  });
+});

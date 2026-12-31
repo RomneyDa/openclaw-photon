@@ -126,7 +126,7 @@ For example: `openclaw message send --channel photon --target +15551234567 --med
 
 ### Free-plan scope
 
-This iteration targets shared-line direct messaging. Paid-only group messaging, location sharing, contact-profile sharing/administration, Mini Apps and cold outreach are deferred. Group events are rejected before their bodies are queued or attachments downloaded.
+This iteration targets shared-line direct messaging. Mini Apps and location sharing are included following confirmation from Photon. Paid-only group messaging, contact-profile sharing/administration and cold outreach remain deferred. Group events are rejected before their bodies are queued or attachments downloaded.
 
 ### Rich messages and actions
 
@@ -176,6 +176,14 @@ The following use the same `message` tool and configured account:
 
 Background changes and explicit Notify Anyway require owner/admin authority. The setup wizard's key permissions are not silently expanded.
 
+### Mini Apps and location sharing
+
+Use native `photonContent` with `type: "app"`, a URL and `layout` (for example, `{ "title": "Trail meetup", "subtitle": "Saturday at 9" }`). Optional `photonImessage.app` selects your own extension; omit it to use the default extension. Cards cannot be unsent. Incoming cards retain their layout text, fallback text and URL as message data.
+
+For a visible Find My sharing request, explicitly send `photonContent: { "type": "location.request" }` with nonempty generic fallback `message` text. Only the request is sent, not the fallback text. Requesting does not grant access: the person chooses whether to share. Read only an existing conversation's sharing with `channel-info`, `photonInfo: "location"` (optional participant `photonUserId`), or `photonInfo: "locations"` for that Space. Results can have null coordinates/address/`locatedAt`; do not treat stale or absent coordinates as a current fix.
+
+Photon confirmed that location sharing and Mini Apps work on free accounts. Its [location guide](https://photon.codes/docs/beta/messaging/imessage/location) still mentions a dedicated number; no paid resource is provisioned here. These paths have automated coverage; free shared-line device qualification is recorded separately, not assumed from API acceptance.
+
 ### Testing without a paid line
 
 The Free shared-line plan supports direct messaging and rich features including polls and backgrounds. Paid-only feature development is deferred. Live transport tests use a deterministic local model; unit/contract coverage is not presented as phone-tested coverage. No plan or number is purchased by the plugin to run tests.
@@ -197,7 +205,7 @@ The Free shared-line plan supports direct messaging and rich features including 
 - Voice notes require AAC in M4A; MP3 is sent as an ordinary attachment. Voice notes cannot quote a parent or carry a send effect. No automatic audio transcoding.
 - iMessage unsend is normally limited to two minutes and text edits to five edits within fifteen minutes. Poll questions are separate text bubbles; iMessage controls selection mode/anonymity.
 - A shared line can't start a conversation. To have the agent write first, use a project with a dedicated line.
-- Paid-only group/profile/location/Mini App/outreach features are deferred in this iteration.
+- Paid-only group/profile/outreach features are deferred in this iteration.
 - One Photon project per gateway.
 
 ### Upgrading from v0.1

@@ -207,10 +207,27 @@ export function parsePhotonInbound(
       if (Array.isArray(part.votes))
         texts.push(`[Poll votes: ${JSON.stringify(part.votes)}]`);
     } else if (type === "app") {
+      const layout =
+        part.layout &&
+        typeof part.layout === "object" &&
+        !Array.isArray(part.layout)
+          ? (part.layout as Record<string, unknown>)
+          : {};
       texts.push(
-        ["[iMessage app card]", str(part.fallbackText), str(part.url)]
+        [
+          "[iMessage app card]",
+          str(layout.title),
+          str(layout.subtitle),
+          str(layout.trailingTitle),
+          str(part.fallbackText),
+          str(part.url),
+        ]
           .filter(Boolean)
           .join(" "),
+      );
+    } else if (type === "location.request") {
+      texts.push(
+        "[Location sharing requested; this does not grant location access]",
       );
     } else if (type === "message.read" || type === "space.typing.update") {
       // Read receipts and typing are state, not messages.

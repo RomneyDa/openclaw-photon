@@ -151,7 +151,7 @@ export const photonPlugin = createChatChannelPlugin({
                 "Photon addresses are E.164 phone numbers, iMessage emails, or space:pho_spc_... IDs. Use directory discovery rather than inventing IDs.",
                 "Sends return dispatch/acceptance, not proof of delivery. Read scoped history for final status. Shared lines can only reply after the assigned peer texts first.",
                 "Native Photon content uses photonContent plus nonempty message fallback text. Only the native content is sent. Do not combine native content with ordinary media fields.",
-                "Voice notes require M4A/AAC. Paid-only group/profile/location features are deferred. Explicit replies and reactions require a message in the selected Space.",
+                "Voice notes require M4A/AAC. Mini Apps and explicit location requests use native content. Location reads only return positions already shared with the selected line; check locatedAt. Paid-only group/profile features are deferred. Explicit replies and reactions require a message in the selected Space.",
             ],
             inboundFormattingHints: () => ({
                 text_markup: "Photon iMessage plain, Markdown, or XML",

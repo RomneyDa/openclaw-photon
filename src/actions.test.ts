@@ -66,6 +66,48 @@ describe("Photon action discovery", () => {
 });
 
 describe("Photon actions", () => {
+  it("reads only an admitted conversation participant's location and keeps null fixes", async () => {
+    setup();
+    const peer = vi
+      .spyOn(client.api, "peerInConversation")
+      .mockResolvedValue({ id: "pho_usr_peer" } as never);
+    const getLocation = vi
+      .spyOn(client.api.photon.projects, "getUserLocation")
+      .mockResolvedValue({ coordinates: null, address: null, locatedAt: null });
+    const result = await act("channel-info", {
+      photonInfo: "location",
+      photonUserId: "pho_usr_peer",
+    });
+    expect(peer).toHaveBeenCalledWith(conversation, "pho_usr_peer");
+    expect(getLocation).toHaveBeenCalledWith({
+      path: { projectId: "pho_prj_test", userId: "pho_usr_peer" },
+      query: { actorId: "pho_usr_agent" },
+    });
+    expect(result.details).toMatchObject({
+      coordinates: null,
+      locatedAt: null,
+    });
+    peer.mockRejectedValueOnce(new Error("outside participants"));
+    await expect(
+      act("channel-info", {
+        photonInfo: "location",
+        photonUserId: "pho_usr_other",
+      }),
+    ).rejects.toThrow("outside participants");
+    expect(getLocation).toHaveBeenCalledTimes(1);
+  });
+  it("lists locations only in the selected Space using its agent perspective", async () => {
+    setup();
+    const list = vi
+      .spyOn(client.api.photon.projects, "listSpaceLocations")
+      .mockResolvedValue({ items: [] });
+    await act("channel-info", { photonInfo: "locations" });
+    expect(list).toHaveBeenCalledWith({
+      path: { projectId: "pho_prj_test", spaceId: "pho_spc_test" },
+      query: { actorId: "pho_usr_agent" },
+    });
+  });
+
   it("appends poll choices without replacing options or copying votes", async () => {
     const { get, edit } = setup();
     get.mockResolvedValueOnce({
