@@ -126,7 +126,7 @@ For example: `openclaw message send --channel photon --target +15551234567 --med
 
 ### Free-plan scope
 
-This iteration targets shared-line direct messaging. Mini Apps and location sharing are included following confirmation from Photon. Paid-only group messaging, contact-profile sharing/administration and cold outreach remain deferred. Group events are rejected before their bodies are queued or attachments downloaded.
+This iteration targets shared-line direct messaging. Mini Apps and location sharing are in scope following confirmation from Photon. Paid-only group messaging, contact-profile sharing/administration and cold outreach remain deferred. Group events are rejected before their bodies are queued or attachments downloaded.
 
 ### Rich messages and actions
 
@@ -180,9 +180,9 @@ Background changes and explicit Notify Anyway require owner/admin authority. The
 
 Use native `photonContent` with `type: "app"`, a URL and `layout` (for example, `{ "title": "Trail meetup", "subtitle": "Saturday at 9" }`). Optional `photonImessage.app` selects your own extension; omit it to use the default extension. Cards cannot be unsent. Incoming cards retain their layout text, fallback text and URL as message data.
 
-For a visible Find My sharing request, explicitly send `photonContent: { "type": "location.request" }` with nonempty generic fallback `message` text. Only the request is sent, not the fallback text. Requesting does not grant access: the person chooses whether to share. Read only an existing conversation's sharing with `channel-info`, `photonInfo: "location"` (optional participant `photonUserId`), or `photonInfo: "locations"` for that Space. Results can have null coordinates/address/`locatedAt`; do not treat stale or absent coordinates as a current fix.
+On an eligible sender, for a visible Find My sharing request explicitly send `photonContent: { "type": "location.request" }` with nonempty generic fallback `message` text. Only the request is sent, not the fallback text. Requesting does not grant access: the person chooses whether to share. Read only an existing conversation's sharing with `channel-info`, `photonInfo: "location"` (optional participant `photonUserId`), or `photonInfo: "locations"` for that Space. Results can have null coordinates/address/`locatedAt`; do not treat stale or absent coordinates as a current fix.
 
-Photon confirmed that location sharing and Mini Apps work on free accounts. Its [location guide](https://photon.codes/docs/beta/messaging/imessage/location) still mentions a dedicated number; no paid resource is provisioned here. These paths have automated coverage; free shared-line device qualification is recorded separately, not assumed from API acceptance.
+Photon confirmed that location sharing and Mini Apps should work on free accounts. In the current shared-line live test, the Mini App was accepted and then marked **delivered** by Photon (device rendering still needs human confirmation). The location request, per-user location read and Space location list were all explicitly rejected as **dedicated-line-only**. The [location guide](https://photon.codes/docs/beta/messaging/imessage/location) also mentions a dedicated number. This discrepancy is unresolved: no paid resource is provisioned or silently selected, and automated location coverage is not presented as live shared-line success.
 
 ### Testing without a paid line
 
