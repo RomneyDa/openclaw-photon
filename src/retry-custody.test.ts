@@ -131,3 +131,57 @@ describe("Photon retry and write custody", () => {
     },
   );
 });
+
+describe("reaction removal custody", () => {
+  it("does not delete after authority is revoked in the final message lookup", async () => {
+    const client = new PhotonClient({
+      accountId: "default",
+      projectId: "pho_prj_test",
+      apiKey: "pho_sk_fixture",
+    });
+    client.rememberConversation("space:pho_spc_test", conversation);
+    setActivePhotonClient("default", client);
+    let authorized = true;
+    let reads = 0;
+    vi.spyOn(client.api, "messageInConversation").mockImplementation(
+      async () => {
+        if (++reads === 2) authorized = false;
+        return {
+          content: { type: "reaction" },
+          sentBy: {
+            id: conversation.agentUserId,
+            kind: "agent",
+            platform: "imessage",
+          },
+        } as never;
+      },
+    );
+    const remove = vi
+      .spyOn(client.api.photon.projects, "deleteMessage")
+      .mockResolvedValue(undefined);
+    try {
+      await expect(
+        handlePhotonAction({
+          action: "react",
+          channel: "photon",
+          cfg: {
+            channels: {
+              photon: { projectId: "pho_prj_test", apiKey: "pho_sk_fixture" },
+            },
+          },
+          params: {
+            to: "space:pho_spc_test",
+            messageId: "pho_msg_reaction",
+            remove: true,
+          },
+          assertDirectAdapterHandoff: () => {
+            if (!authorized) throw new Error("revoked");
+          },
+        } as never),
+      ).rejects.toThrow(/revoked/);
+      expect(remove).not.toHaveBeenCalled();
+    } finally {
+      clearActivePhotonClient("default", client);
+    }
+  });
+});

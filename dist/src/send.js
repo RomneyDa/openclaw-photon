@@ -1,3 +1,4 @@
+import { photonPayloadIndex } from "./payload.js";
 // Outbound sends: agent replies, `openclaw message send`, pairing notices.
 import { basename } from "node:path";
 import { sendPayloadWithChunkedTextAndMedia } from "openclaw/plugin-sdk/reply-payload";
@@ -213,6 +214,7 @@ export async function sendPhotonPayload(ctx) {
     const account = resolvePhotonAccount({ cfg, accountId: ctx.accountId });
     if (!account.configured)
         throw new Error("Photon is not configured for this account");
+    const payloadIndex = photonPayloadIndex(ctx.payload);
     const options = {
         cfg,
         accountId: account.accountId,
@@ -226,7 +228,9 @@ export async function sendPhotonPayload(ctx) {
         assertDirectAdapterHandoff: ctx.assertDirectAdapterHandoff,
         ...(ctx.deliveryQueueId
             ? {
-                idempotencyKey: `openclaw-durable:${ctx.deliveryQueueId}:${ctx.deliveryPartIndex ?? 0}`,
+                idempotencyKey: payloadIndex === undefined
+                    ? `openclaw-durable:${ctx.deliveryQueueId}:${ctx.deliveryPartIndex ?? 0}`
+                    : `openclaw-durable:${ctx.deliveryQueueId}:payload:${payloadIndex}:part:${ctx.deliveryPartIndex ?? 0}`,
             }
             : {}),
     };

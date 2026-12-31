@@ -193,7 +193,7 @@ export async function handlePhotonAction(ctx) {
                     original.sentBy.id !== conversation.agentUserId) {
                     throw new Error("Photon reaction removal requires the reaction's messageId, not its parent's id");
                 }
-                await api.deleteMessage(conversation, id);
+                await api.deleteMessage(conversation, id, ...guardArgs);
                 return jsonResult({ ok: true, status: "accepted", removed: id });
             }
             const reaction = readStringParam(params, "emoji", { required: true });

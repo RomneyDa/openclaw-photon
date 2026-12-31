@@ -18,7 +18,7 @@ Only declare capabilities that are actually implemented. Chunked/block replies a
 
 ## Updates and poll votes
 
-A message ID identifies content, not an immutable event. `message.updated` revisions must not be deduplicated as the original poll. Preserve revision/event identity independently of the original Photon message ID.
+A message ID identifies content, not an immutable event. `message.updated` revisions must not be deduplicated as the original poll. Preserve revision/event identity independently of the original Photon message ID. Use the revision for MessageSid deduplication and the original provider ID for MessageSidFull/current-message actions.
 
 The author of an agent-created poll is the agent, not the human voter. Resolve the update's `actorId` through the same project API and require a human participant before applying normal sender admission. Never substitute an arbitrary voter from the poll's full vote snapshot, or treat the original bot author as an admitted human. Unknown actors do not wake the agent.
 
@@ -28,7 +28,7 @@ Updates must not redownload old attachments, automatically quote unsupported pol
 
 Serializable native content belongs in `payload.channelData.photon` and follows the normal prepared/durable payload path. Preserve the generic fallback text for host validation/transcript context, but do not send a duplicate fallback bubble.
 
-Validate native data again when sending a persisted payload. Forward host send-custody callbacks and check cancellation immediately before the provider write. Each platform sub-send needs a distinct stable idempotency key when the host supplies a durable delivery identity. Never invent a platform message ID when Photon omits one.
+Validate native data again when sending a persisted payload. Forward host send-custody callbacks and check cancellation immediately before the provider write. Each platform sub-send needs a distinct stable idempotency key when the host supplies a durable delivery identity. Persist a payload position in batch normalization before enqueueing; a host queue ID alone does not distinguish sibling payloads, and minimum hosts can omit sub-send indexes on the whole-payload path. Never invent a platform message ID when Photon omits one.
 
 Ordinary media paths retain OpenClaw's approved media roots/readers, shared merged limits and per-part result callbacks. Platform limits cap user limits; they must not silently increase a configured smaller limit.
 

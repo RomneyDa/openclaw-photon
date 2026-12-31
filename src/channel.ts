@@ -20,6 +20,7 @@ import {
   buildBaseChannelStatusSummary,
 } from "./channel-api.js";
 import { photonActions } from "./actions.js";
+import { normalizePhotonPayloadBatch } from "./payload.js";
 import { PhotonChannelConfigSchema } from "./config-schema.js";
 import {
   loadPhotonChannelRuntime,
@@ -288,6 +289,8 @@ export const photonPlugin: ChannelPlugin<ResolvedPhotonAccount, PhotonProbe> =
       base: {
         deliveryMode: "direct" as const,
         textChunkLimit: 4000,
+        normalizePayloadBatch: ({ payloads }) =>
+          normalizePhotonPayloadBatch(payloads.map(({ payload }) => payload)),
         sendPayload: async (ctx) => {
           const { sendPhotonPayload } = await loadPhotonChannelRuntime();
           return await sendPhotonPayload(ctx);

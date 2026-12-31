@@ -356,6 +356,7 @@ export async function handlePhotonInbound(params: {
     channel: CHANNEL_ID,
     accountId: route.accountId,
     messageId: message.eventId ?? message.messageId,
+    messageIdFull: message.messageId,
     timestamp: message.timestamp,
     from: `photon:${senderId}`,
     sender: {

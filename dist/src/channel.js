@@ -8,6 +8,7 @@ import { PAIRING_APPROVED_MESSAGE } from "openclaw/plugin-sdk/channel-status";
 import { createComputedAccountStatusAdapter, createDefaultChannelRuntimeState, } from "openclaw/plugin-sdk/status-helpers";
 import { DEFAULT_ACCOUNT_ID, buildBaseChannelStatusSummary, } from "./channel-api.js";
 import { photonActions } from "./actions.js";
+import { normalizePhotonPayloadBatch } from "./payload.js";
 import { PhotonChannelConfigSchema } from "./config-schema.js";
 import { loadPhotonChannelRuntime, startPhotonGatewayAccount, } from "./gateway.js";
 import { looksLikePhotonTargetId, normalizePhotonAllowEntry, normalizePhotonMessagingTarget, } from "./normalize.js";
@@ -232,6 +233,7 @@ export const photonPlugin = createChatChannelPlugin({
         base: {
             deliveryMode: "direct",
             textChunkLimit: 4000,
+            normalizePayloadBatch: ({ payloads }) => normalizePhotonPayloadBatch(payloads.map(({ payload }) => payload)),
             sendPayload: async (ctx) => {
                 const { sendPhotonPayload } = await loadPhotonChannelRuntime();
                 return await sendPhotonPayload(ctx);

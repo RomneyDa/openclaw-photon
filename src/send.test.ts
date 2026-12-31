@@ -1,3 +1,4 @@
+import { normalizePhotonPayloadBatch } from "./payload.js";
 // Photon tests cover send behavior.
 import { describe, expect, it, vi } from "vitest";
 
@@ -230,6 +231,40 @@ describe("Photon active client identity", () => {
       );
       expect(actual).not.toBe(fake);
       expect(actual.projectId).toBe("pho_prj_other");
+    } finally {
+      clearActivePhotonClient("default", fake);
+    }
+  });
+});
+
+describe("durable Photon payload positions", () => {
+  it("distinguishes identical siblings and preserves their keys on retry", async () => {
+    const { fake, sendContent } = installFakeClient();
+    const payload = {
+      text: "fallback",
+      channelData: {
+        photon: { content: { type: "text", format: "plain", text: "same" } },
+      },
+    };
+    const batch = normalizePhotonPayloadBatch([payload, payload]);
+    const recovered = normalizePhotonPayloadBatch(
+      JSON.parse(JSON.stringify([batch[1]])),
+    );
+    try {
+      for (const item of [...batch, ...recovered])
+        await sendPhotonPayload({
+          cfg,
+          to: "+15551234567",
+          payload: item,
+          deliveryQueueId: "batch-fixture",
+        } as never);
+      const keys = sendContent.mock.calls.map(
+        (call) =>
+          (call as unknown as [unknown, unknown, { idempotencyKey: string }])[2]
+            .idempotencyKey,
+      );
+      expect(keys[0]).not.toBe(keys[1]);
+      expect(keys[2]).toBe(keys[1]);
     } finally {
       clearActivePhotonClient("default", fake);
     }

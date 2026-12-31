@@ -586,3 +586,22 @@ describe("deferred iMessage groups", () => {
     expect(result.rememberConversation).not.toHaveBeenCalled();
   });
 });
+
+describe("Photon revision identity", () => {
+  it("preserves dedupe revision and original current-message ID separately", async () => {
+    const { dispatchReply } = fakeRuntime();
+    await run({
+      config: configWith("allowlist", [OWNER]),
+      message: message({
+        senderId: OWNER,
+        eventId: "pho_evt_revision",
+        messageId: "pho_msg_original",
+        contentType: "poll-updated",
+      }),
+    });
+    expect(dispatchReply.mock.calls[0]?.[0].ctxPayload).toMatchObject({
+      MessageSid: "pho_evt_revision",
+      MessageSidFull: "pho_msg_original",
+    });
+  });
+});
