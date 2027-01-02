@@ -126,7 +126,7 @@ For example: `openclaw message send --channel photon --target +15551234567 --med
 
 ### Free-plan scope
 
-This iteration targets shared-line direct messaging. Mini Apps and location sharing are in scope following confirmation from Photon. Paid-only group messaging, contact-profile sharing/administration and cold outreach remain deferred. Group events are rejected before their bodies are queued or attachments downloaded.
+This iteration targets shared-line direct messaging. Mini Apps and location sharing are in scope following confirmation from Photon. Paid-only group messaging, contact-profile sharing/administration and cold-outreach additions belong in a separate PR. Group events are rejected before their bodies are queued or attachments downloaded.
 
 ### Rich messages and actions
 
@@ -140,6 +140,7 @@ Native payloads stay on OpenClaw's prepared/durable send path, including persist
 - **SMS/RCS fallback:** if Photon rejects an automatically quoted parent as not targetable, the agent retries that send once without quoting. Explicit quoted sends keep the error; unrelated failures are not retried.
 - **Voice:** send an M4A attachment with `asVoice: true`. Normal files remain ordinary attachments.
 - **Polls:** `pollQuestion` plus 2–12 `pollOption` values. Vote with the poll's message ID and `pollOptionId`, `pollOptionIds`, or a 1-based `pollOptionIndex`.
+  Native polls on iPhone require iOS 26 or later; older versions may show only a notice instead of the choices.
 - **History:** `read` is scoped to the selected Space and project agent. `limit` is 1–200 (default 20); continue using `photonPageToken` from the response, not `before`/`after`.
 - **Remove a Tapback:** `react` with `remove: true` and the **reaction message ID returned by the original react**, not the parent ID. Delete the vote message ID to withdraw a vote.
 
@@ -186,7 +187,7 @@ Photon confirmed that location sharing and Mini Apps should work on free account
 
 ### Testing without a paid line
 
-The Free shared-line plan supports direct messaging and rich features including polls and backgrounds. Paid-only feature development is deferred. Live transport tests use a deterministic local model; unit/contract coverage is not presented as phone-tested coverage. No plan or number is purchased by the plugin to run tests.
+The Free shared-line plan supports direct messaging and rich features including polls and backgrounds. Paid-only additions belong in a separate PR. Live transport tests use a deterministic local model; unit/contract coverage is not presented as phone-tested coverage. No plan or number is purchased by the plugin to run tests.
 
 ## Features
 
@@ -205,7 +206,7 @@ The Free shared-line plan supports direct messaging and rich features including 
 - Voice notes require AAC in M4A; MP3 is sent as an ordinary attachment. Voice notes cannot quote a parent or carry a send effect. No automatic audio transcoding.
 - iMessage unsend is normally limited to two minutes and text edits to five edits within fifteen minutes. Poll questions are separate text bubbles; iMessage controls selection mode/anonymity.
 - A shared line can't start a conversation. To have the agent write first, use a project with a dedicated line.
-- Paid-only group/profile/outreach features are deferred in this iteration.
+- Paid-only group/profile/outreach features belong in a separate PR.
 - One Photon project per gateway.
 
 ### Upgrading from v0.1

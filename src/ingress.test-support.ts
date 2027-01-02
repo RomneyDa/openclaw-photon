@@ -109,6 +109,10 @@ export function createMemoryIngressQueue<T>(): ChannelIngressQueue<T> {
       pending.set(id, {
         ...record,
         attempts: record.attempts + (options.recordAttempt === false ? 0 : 1),
+        updatedAt: options.releasedAt ?? Date.now(),
+        ...(options.recordAttempt === false
+          ? {}
+          : { lastAttemptAt: options.releasedAt ?? Date.now() }),
         lastError: options.lastError,
       });
       return true;

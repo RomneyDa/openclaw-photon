@@ -56,6 +56,9 @@ vi.mock("openclaw/plugin-sdk/media-store", () => ({
   ),
 }));
 
+import { ApiError } from "@photon-ai/api";
+import { getActivePhotonClient, clearActivePhotonClient } from "./client.js";
+import { getPhotonRuntime } from "./runtime.js";
 import { saveMediaBuffer } from "openclaw/plugin-sdk/media-store";
 import { PhotonProjectApi } from "./api.js";
 import { monitorPhotonProvider } from "./monitor.js";
@@ -258,6 +261,117 @@ describe(
       });
       stop = handle.stop;
     }
+
+    it.each(["group", "direct"])(
+      "missing actor in %s update cannot stall later DMs",
+      async (kind) => {
+        const { dispatchReply } = fakeRuntime();
+        const lookup = vi
+          .spyOn(PhotonProjectApi.prototype, "getUser")
+          .mockRejectedValue(
+            new ApiError("User not found", {
+              status: 404,
+              headers: new Headers(),
+              body: { code: "USER_NOT_FOUND" },
+            }),
+          );
+        await start(config({ dmPolicy: "allowlist", allowFrom: [OWNER] }));
+        const base = received({
+          id: "pho_msg_missing_actor",
+          from: OWNER,
+          text: "updated",
+          space: kind as "direct" | "group",
+        });
+        if (kind === "group") base.data.object.space.id = "pho_spc_group";
+        events.onEvent?.(
+          {
+            ...base,
+            type: "message.updated",
+            id: "pho_evt_missing_actor",
+            data: { ...base.data, actorId: "pho_usr_missing" },
+          },
+          { seq: 1 },
+        );
+        events.onEvent?.(
+          received({
+            id: "pho_msg_after_missing",
+            from: OWNER,
+            text: "next DM",
+          }),
+          { seq: 2 },
+        );
+        await vi.waitFor(() => expect(savedState().cursor).toBe(2), {
+          timeout: 1500,
+        });
+        await vi.waitFor(() => expect(dispatchReply).toHaveBeenCalledTimes(1));
+        if (kind === "group") expect(lookup).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([true, false])(
+      "typing active=%s never reaches the queue or agent",
+      async (active) => {
+        const { dispatchReply, queue } = fakeRuntime();
+        const enqueue = vi.spyOn(queue, "enqueue");
+        await start(config({ dmPolicy: "allowlist", allowFrom: [OWNER] }));
+        const event = received({ id: `pho_msg_typing_${active}`, from: OWNER });
+        const typing = {
+          ...event,
+          data: {
+            object: {
+              ...event.data.object,
+              content: { type: "typing", active },
+            },
+          },
+        };
+        events.onEvent?.(typing, { seq: 1 });
+        await vi.waitFor(() => expect(savedState().cursor).toBe(1));
+        expect(enqueue).not.toHaveBeenCalled();
+        expect(dispatchReply).not.toHaveBeenCalled();
+        expect(api.sendText).not.toHaveBeenCalled();
+        expect(api.downloadAttachment).not.toHaveBeenCalled();
+      },
+    );
+
+    it("pairing approval race captures durably before dispatch", async () => {
+      const { dispatchReply, queue } = fakeRuntime();
+      let reads = 0;
+      vi.mocked(
+        getPhotonRuntime().channel.pairing.readAllowFromStore,
+      ).mockImplementation(async () => (++reads >= 2 ? [STRANGER] : []));
+      const enqueue = vi.spyOn(queue, "enqueue");
+      await start(config({ dmPolicy: "pairing" }));
+      events.onEvent?.(
+        received({
+          id: "pho_msg_pairing_race",
+          from: STRANGER,
+          text: "approved during admission",
+        }),
+        { seq: 1 },
+      );
+      await vi.waitFor(() => expect(savedState().cursor).toBe(1));
+      await vi.waitFor(() => expect(dispatchReply).toHaveBeenCalledTimes(1));
+      expect(enqueue).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not retain an active client when the queue cannot open", async () => {
+      fakeRuntime();
+      vi.spyOn(
+        getPhotonRuntime().state,
+        "openChannelIngressQueue",
+      ).mockImplementation(() => {
+        throw new Error("queue cannot open");
+      });
+      try {
+        await expect(
+          start(config({ dmPolicy: "allowlist", allowFrom: [OWNER] })),
+        ).rejects.toThrow("queue cannot open");
+        expect(getActivePhotonClient("default")).toBeUndefined();
+      } finally {
+        const client = getActivePhotonClient("default");
+        if (client) clearActivePhotonClient("default", client);
+      }
+    });
 
     it("replays a failed durable admission without leaving the cursor stuck", async () => {
       const { dispatchReply, queue } = fakeRuntime();

@@ -66,7 +66,6 @@ export async function monitorPhotonProvider(opts) {
     });
     // Fail fast on a wrong key or project instead of retrying the socket forever.
     const project = await client.api.getProject();
-    setActivePhotonClient(account.accountId, client);
     const maxBytes = photonMediaMaxBytes(cfg, account.accountId);
     const tracker = new CursorTracker(client.state.getCursor());
     let stopped = false;
@@ -74,7 +73,7 @@ export async function monitorPhotonProvider(opts) {
     let admissionEpoch = 0;
     let admissionPaused = false;
     const admissionLanes = new Map();
-    const handleInbound = async (inbound, ingressLifecycle) => {
+    const handleInbound = async (inbound, ingressLifecycle, pairingOnly = false) => {
         core.channel.activity.record({
             channel: "photon",
             accountId: account.accountId,
@@ -82,7 +81,7 @@ export async function monitorPhotonProvider(opts) {
         });
         // Nothing is downloaded, saved or remembered here: handlePhotonInbound
         // checks the sender first and calls these only for one it lets in.
-        await handlePhotonInbound({
+        return await handlePhotonInbound({
             message: {
                 messageId: inbound.messageId,
                 eventId: inbound.eventId,
@@ -100,6 +99,7 @@ export async function monitorPhotonProvider(opts) {
             },
             account,
             ingressLifecycle,
+            pairingOnly,
             abortSignal: ingressLifecycle?.abortSignal ?? transportAbort.signal,
             config: cfg,
             runtime,
@@ -134,6 +134,7 @@ export async function monitorPhotonProvider(opts) {
     });
     await ingress.ensureQueueAvailable();
     ingress.start();
+    setActivePhotonClient(account.accountId, client);
     const admissions = new Set();
     const onEvent = (event, meta) => {
         if (stopped || admissionPaused)
@@ -141,7 +142,11 @@ export async function monitorPhotonProvider(opts) {
         const epoch = admissionEpoch;
         const lane = event.data?.object?.space
             ?.id ?? "ignored";
-        const seq = typeof meta.seq === "number" ? meta.seq : undefined;
+        const seq = typeof meta.seq === "number" &&
+            Number.isSafeInteger(meta.seq) &&
+            meta.seq >= 0
+            ? meta.seq
+            : undefined;
         if (seq !== undefined)
             tracker.start(seq);
         const finish = () => {
@@ -167,12 +172,27 @@ export async function monitorPhotonProvider(opts) {
                 return;
             if (!policy || policy.access.ingress.admission !== "dispatch") {
                 // Pairing notices and rejected senders never persist their message body.
-                await handleInbound(inbound);
-                client.state.markSeen(inbound.eventId ?? inbound.messageId);
-                client.state.save();
+                const outcome = await handleInbound(inbound, undefined, true);
+                if (stopped || admissionPaused || epoch !== admissionEpoch)
+                    return;
+                if (outcome === "dispatch-required") {
+                    await ingress.admit({
+                        projectId: account.projectId,
+                        event,
+                        sequence: seq,
+                    });
+                }
+                else {
+                    client.state.markSeen(inbound.eventId ?? inbound.messageId);
+                    client.state.save();
+                }
             }
             else {
-                await ingress.admit({ projectId: account.projectId, event });
+                await ingress.admit({
+                    projectId: account.projectId,
+                    event,
+                    sequence: seq,
+                });
             }
             // A stream cursor acknowledges durable capture, not agent completion.
             finish();

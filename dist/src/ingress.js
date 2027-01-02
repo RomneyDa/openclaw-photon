@@ -19,9 +19,59 @@ export function photonIngressFacts(raw) {
         laneKey: `${raw.projectId}:${object.space.id}`,
     };
 }
+function receiveSequence(record) {
+    try {
+        const sequence = JSON.parse(record.payload.rawEvent)
+            .sequence;
+        return typeof sequence === "number" &&
+            Number.isSafeInteger(sequence) &&
+            sequence >= 0
+            ? sequence
+            : 0;
+    }
+    catch {
+        // Leave malformed envelopes for the SDK's normal dead-letter path.
+        return 0;
+    }
+}
+function compareReceived(left, right) {
+    return (left.receivedAt - right.receivedAt ||
+        receiveSequence(left) - receiveSequence(right) ||
+        Buffer.compare(Buffer.from(left.id), Buffer.from(right.id)));
+}
+/** The minimum SDK has no receiveOrder hook; preserve ties in both read paths. */
+function withPhotonReceiveOrder(queue) {
+    return new Proxy(queue, {
+        get(target, property) {
+            if (property === "listPending") {
+                return async (options) => {
+                    const records = await target.listPending({
+                        ...options,
+                        limit: "all",
+                    });
+                    if (options?.orderBy !== "id")
+                        records.sort(compareReceived);
+                    return typeof options?.limit === "number"
+                        ? records.slice(0, options.limit)
+                        : records;
+                };
+            }
+            if (property === "listUnsettled" && target.listUnsettled) {
+                return async (options) => {
+                    const snapshot = await target.listUnsettled(options);
+                    if (options?.orderBy !== "id")
+                        snapshot.pending.sort(compareReceived);
+                    return snapshot;
+                };
+            }
+            const value = Reflect.get(target, property, target);
+            return typeof value === "function" ? value.bind(target) : value;
+        },
+    });
+}
 export function createPhotonIngress(options) {
     return createChannelIngressMonitor({
-        queue: options.queue,
+        queue: () => withPhotonReceiveOrder(typeof options.queue === "function" ? options.queue() : options.queue),
         inspect: (raw) => raw.projectId === options.projectId ? photonIngressFacts(raw) : null,
         payload: {
             version: 1,
@@ -44,7 +94,8 @@ export function createPhotonIngress(options) {
             createClaimError: (kind) => new InvalidPhotonIngress(`Invalid Photon ingress: ${kind}`),
         },
         deliver: options.deliver,
-        pollIntervalMs: 300_000,
+        // 2026.11.3 lacks the newer SDK's retry-at wakeup. Poll promptly there.
+        pollIntervalMs: 1_000,
         retention: { completedMaxEntries: 2_000, failedMaxEntries: 1_000 },
         deferredClaims: "settle-on-abort",
         drain: {

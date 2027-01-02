@@ -256,7 +256,9 @@ export async function handlePhotonInbound(params: {
   deps?: PhotonInboundDeps;
   ingressLifecycle?: Parameters<typeof bindIngressLifecycleToReplyOptions>[0];
   abortSignal?: AbortSignal;
-}): Promise<void> {
+  /** A non-queued admission may challenge or reject, but never start a turn. */
+  pairingOnly?: boolean;
+}): Promise<"dispatch-required" | void> {
   const { message, account, config, runtime, statusSink } = params;
   const sendMessage = params.deps?.sendMessage ?? sendMessagePhoton;
   const admission = await resolvePhotonInboundAdmission(
@@ -312,6 +314,10 @@ export async function handlePhotonInbound(params: {
     runtime.log?.(`photon: drop DM sender ${senderId} (dmPolicy=${dmPolicy})`);
     return;
   }
+
+  // Approval can change while the pairing store is being read. The caller
+  // must capture this newly admitted message durably before starting a turn.
+  if (params.pairingOnly) return "dispatch-required";
 
   // The sender is let in: from here on the message gets the agent's turn.
   params.rememberConversation?.();

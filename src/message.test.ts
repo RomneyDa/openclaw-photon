@@ -1,5 +1,6 @@
 // Photon tests cover reading Beta events into inbound messages.
 import { describe, expect, it, vi } from "vitest";
+import { ApiError } from "@photon-ai/api";
 import { normalizePhotonEvent, parsePhotonInbound } from "./message.js";
 
 function received(content: unknown, overrides: Record<string, unknown> = {}) {
@@ -26,6 +27,18 @@ function received(content: unknown, overrides: Record<string, unknown> = {}) {
     },
   };
 }
+
+describe("Photon typing signals", () => {
+  it.each([true, false])(
+    "does not treat active=%s as unsupported message content",
+    (active) => {
+      const parsed = parsePhotonInbound(received({ type: "typing", active }));
+      expect(parsed?.text).toBe("");
+      expect(parsed?.attachments).toEqual([]);
+      expect(parsed?.unsupported).toEqual([]);
+    },
+  );
+});
 
 describe("Photon update attribution", () => {
   function fixture() {
@@ -56,6 +69,43 @@ describe("Photon update attribution", () => {
       getUser,
     };
   }
+
+  it.each(["message.updated", "message.deleted"])(
+    "drops %s for a group before actor lookup",
+    async (type) => {
+      const { event, api, getUser } = fixture();
+      event.type = type;
+      event.data.object.space.kind = "group";
+      expect(await normalizePhotonEvent(event, api as never)).toBeNull();
+      expect(getUser).not.toHaveBeenCalled();
+    },
+  );
+
+  it("ignores an actor that was permanently removed", async () => {
+    const { event, api, getUser } = fixture();
+    getUser.mockRejectedValue(
+      new ApiError("User not found", {
+        status: 404,
+        headers: new Headers(),
+        body: { code: "USER_NOT_FOUND" },
+      }),
+    );
+    expect(await normalizePhotonEvent(event, api as never)).toBeNull();
+  });
+
+  it.each([
+    new ApiError("Unavailable", {
+      status: 503,
+      headers: new Headers(),
+      body: {},
+    }),
+    new Error("connection reset"),
+    Object.assign(new Error("not an HTTP response"), { status: 404 }),
+  ])("retains retryable actor lookup failures", async (error) => {
+    const { event, api, getUser } = fixture();
+    getUser.mockRejectedValue(error);
+    await expect(normalizePhotonEvent(event, api as never)).rejects.toBe(error);
+  });
 
   it("attributes a bot-authored poll update to its human voter", async () => {
     const { event, api, getUser } = fixture();

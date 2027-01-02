@@ -2,7 +2,7 @@
 
 ## Scope and compatibility
 
-This change modernizes free-plan iMessage direct messaging before shared multi-transport groundwork and per-channel additions. Those changes may be stacked; they must remain independently understandable. The OpenClaw minimum stays at 2026.11.3 unless a required feature cannot be implemented compatibly. Testing newer OpenClaw releases is not a reason to raise that floor.
+This PR expands core iMessage direct messaging on eligible shared and dedicated lines, across free and paid plans, before shared multi-transport groundwork and per-channel additions. Those changes may be stacked; they must remain independently understandable. The OpenClaw minimum stays at 2026.11.3 unless a required feature cannot be implemented compatibly. Testing newer OpenClaw releases is not a reason to raise that floor.
 
 Only declare capabilities that are actually implemented. Chunked/block replies are not native edit-in-place progress. A dispatched API response is not confirmation that a person received a message or an alert.
 
@@ -36,7 +36,7 @@ Automatic quotes may retry once without a parent only when Photon returns the ex
 
 ## Direct-conversation and administration boundaries
 
-Paid-only group messaging, location sharing, contact/profile management, Mini Apps and cold outreach development is deferred. Do not advertise those capabilities. Reject inbound groups before persisting bodies or staging attachments; reject explicit group Space targets. Multipart `content.type: "group"` is one media message, not a group chat, and remains supported.
+Dedicated-only group messaging, contact/profile management and cold-outreach policies belong in a separate PR. Mini Apps and explicit location requests use native direct-message content when Photon permits the selected line; a request never grants access to a person’s location. Reject inbound groups before persisting bodies or staging attachments; reject explicit group Space targets. Multipart `content.type: "group"` is one media message, not a group chat, and remains supported.
 
 Message operations verify the selected project/Space. Focus queries select a human participant of that direct Space. Notify Anyway applies only to an existing outgoing direct-chat message and is never automatic. Background changes and Notify Anyway require owner/admin authority.
 
@@ -44,6 +44,16 @@ After preparatory awaits, recheck cancellation and current handoff authority imm
 
 ## Proof boundary
 
-Free shared lines can exercise direct-message functionality. Paid-only functionality is deferred, not claimed complete or live-tested. No paid plan, line, credits or service is purchased without explicit approval.
+Shared and dedicated lines can exercise core direct-message functionality. Dedicated-only additions belong in a separate PR and are not claimed complete or live-tested here. No paid plan, line, credits or service is purchased without explicit approval.
 
 Record tests against the actual reviewed head. Keep real-transport testing distinct from mocked model responses, storage fixtures and simulated API tests. Never include credentials, test phone numbers, private message histories or proof artifacts in commits.
+
+## Admission and replay regression invariants
+
+- Reject non-direct update/deletion envelopes before resolving their actor. A real HTTP 404 for an actor means the event cannot become admissible and must not pin the stream cursor; 5xx and transport failures remain retryable.
+- Persist the stream sequence independently of dedupe identity. For equal receive timestamps, queue reads use that sequence before the provider ID, including after restart. Legacy envelopes without a sequence remain readable. Never replace receive timestamps with sequence counters: retention and retry age need real time.
+- If pairing approval changes between admission checks, the non-queued handler may request durable capture but cannot start an agent turn, stage media, or remember the route. A connection-epoch change during that check must not admit stale work.
+- The minimum SDK must wake backoff-delayed retries without waiting for another message. Storage fixtures must record retry timestamps so tests exercise real backoff rather than immediate retries.
+- Register the active client only after the ingress queue is available. Failed startup must not leave an active route behind.
+- Photon `content.type: "typing"` signals (active and inactive) are state, never unsupported-content messages. They must not create queue entries, model turns, or quoted replies. This is distinct from the legacy state names accepted for compatibility.
+- Native poll rendering/voting on iPhone requires iOS 26+. An iOS 18 notice does not establish native-poll success or a plugin rendering defect. Provider-side poll operations and human-device validation are separate evidence.

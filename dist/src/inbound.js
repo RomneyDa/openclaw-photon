@@ -206,6 +206,10 @@ export async function handlePhotonInbound(params) {
         runtime.log?.(`photon: drop DM sender ${senderId} (dmPolicy=${dmPolicy})`);
         return;
     }
+    // Approval can change while the pairing store is being read. The caller
+    // must capture this newly admitted message durably before starting a turn.
+    if (params.pairingOnly)
+        return "dispatch-required";
     // The sender is let in: from here on the message gets the agent's turn.
     params.rememberConversation?.();
     const staged = message.attachments.length > 0

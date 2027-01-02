@@ -1,3 +1,6 @@
+// Reads a Photon Beta event into what the channel needs from an inbound
+// iMessage. Pure, so it is easy to test against recorded payloads.
+import { ApiError } from "@photon-ai/api";
 /** Updates belong to their human actor, not necessarily the message author. */
 export async function normalizePhotonEvent(event, api) {
     if (event.data?.projectId && event.data.projectId !== api.projectId)
@@ -10,6 +13,7 @@ export async function normalizePhotonEvent(event, api) {
     const actorId = event.data?.actorId;
     if (!message ||
         message.platform !== "imessage" ||
+        message.space?.kind !== "direct" ||
         !actorId ||
         (message.projectId && message.projectId !== api.projectId))
         return null;
@@ -23,7 +27,16 @@ export async function normalizePhotonEvent(event, api) {
         (message.updatedAt && `${event.type}:${message.id}:${message.updatedAt}`);
     if (!revision)
         return null;
-    const actor = await api.getUser(actorId);
+    let actor;
+    try {
+        actor = await api.getUser(actorId);
+    }
+    catch (error) {
+        // Deleted actors cannot be recovered by replaying this event forever.
+        if (error instanceof ApiError && error.status === 404)
+            return null;
+        throw error;
+    }
     if (!actor ||
         actor.platform !== "imessage" ||
         actor.kind !== "human" ||
@@ -142,7 +155,9 @@ export function parsePhotonInbound(event) {
         else if (type === "location.request") {
             texts.push("[Location sharing requested; this does not grant location access]");
         }
-        else if (type === "message.read" || type === "space.typing.update") {
+        else if (type === "typing" ||
+            type === "message.read" ||
+            type === "space.typing.update") {
             // Read receipts and typing are state, not messages.
         }
         else {
